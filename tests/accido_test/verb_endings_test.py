@@ -552,6 +552,11 @@ DEPONENT_COMBINATIONS = (
     (Tense.PRESENT, Voice.DEPONENT, Mood.INFINITIVE, None, None),
 )
 
+SEMI_DEPONENT_COMBINATIONS = tuple(
+    (tense, Voice.SEMI_DEPONENT, mood, person, number)
+    for tense, _, mood, person, number in DEPONENT_COMBINATIONS
+) + ((Tense.PERFECT, Voice.SEMI_DEPONENT, Mood.INFINITIVE, None, None),)
+
 
 class TestDeponentConjugation:
     @pytest.mark.parametrize(("tense", "voice", "mood", "person", "number", "expected"), [DEPONENT_COMBINATIONS[i] + (form,) for i, form in enumerate([
@@ -618,6 +623,46 @@ class TestDeponentConjugation:
     def test_fourthconjugation(self, tense, voice, mood, person, number, expected):
         word = Verb("orior", "oriri", "orsus sum", meaning="rise")
         assert word.get(tense=tense, voice=voice, mood=mood, person=person, number=number) == expected
+
+
+class TestSemiDeponentConjugation:
+    @pytest.mark.parametrize(("tense", "voice", "mood", "person", "number", "expected"), [SEMI_DEPONENT_COMBINATIONS[i] + (form,) for i, form in enumerate([
+        "audeo", "audes", "audet", "audemus", "audetis", "audent",
+        "audebam", "audebas", "audebat", "audebamus", "audebatis", "audebant",
+        "audebo", "audebis", "audebit", "audebimus", "audebitis", "audebunt",
+        "ausus sum", "ausus es", "ausus est", "ausi sumus", "ausi estis", "ausi sunt",
+        "ausus eram", "ausus eras", "ausus erat", "ausi eramus", "ausi eratis", "ausi erant",
+        "ausus ero", "ausus eris", "ausus erit", "ausi erimus", "ausi eritis", "ausi erunt",
+        "audere", "ausus esse",
+    ])])  # fmt: skip
+    def test_second_conjugation(self, tense, voice, mood, person, number, expected):
+        word = Verb("audeo", "audere", "ausus sum", meaning="dare")
+        assert word.get(tense=tense, voice=voice, mood=mood, person=person, number=number) == expected
+
+    def test_missing_invalid_forms(self):
+        word = Verb("audeo", "audere", "ausus sum", meaning="dare")
+
+        assert (
+            word.get(
+                tense=Tense.PRESENT,
+                voice=Voice.PASSIVE,
+                mood=Mood.INDICATIVE,
+                person=1,
+                number=Number.SINGULAR,
+            )
+            is None
+        )
+
+        assert (
+            word.get(
+                tense=Tense.PERFECT,
+                voice=Voice.ACTIVE,
+                mood=Mood.INDICATIVE,
+                person=1,
+                number=Number.SINGULAR,
+            )
+            is None
+        )
 
 
 PARTICIPLE_COMBINATIONS = (

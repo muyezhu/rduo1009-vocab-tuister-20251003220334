@@ -95,6 +95,7 @@ class Verb(_Word):
         "impersonal",
         "impersonal_passive",
         "infinitive",
+        "semi_deponent",
         "no_fap",
         "no_future",
         "no_gerund",
@@ -166,6 +167,7 @@ class Verb(_Word):
 
         self._first: str = self.present
         self.deponent: bool = False
+        self.semi_deponent: bool = False
         self.no_ppp: bool = False
         self.fap_fourthpp: bool = False
         self.no_gerund: bool = False
@@ -318,6 +320,30 @@ class Verb(_Word):
             return
 
         # ---------------------------------------------------------------------
+        # SEMI-DEPONENT VERBS
+
+        if self.perfect is not None and self.perfect.endswith(" sum"):
+            self.semi_deponent = True
+
+            if self.ppp is not None:
+                raise InvalidInputError(
+                    f"Verb '{self.present}' is semi-deponent, but ppp provided."
+                )
+
+            if not self.perfect[:-4]:
+                raise InvalidInputError(
+                    f"Invalid perfect form: '{self.perfect}' (must include a ppp)"
+                )
+
+            self.ppp = self.perfect[:-4]
+            self._ppp_stem = self.ppp[:-2]
+            self._fap_stem = self.ppp[:-1] + "r"
+
+            self.impersonal = self.present in IMPERSONAL_VERBS
+            self.impersonal_passive = self.present in IMPERSONAL_PASSIVE_VERBS
+            self.no_future = self.present in MISSING_FUTURE_VERBS
+
+        # ---------------------------------------------------------------------
         # NON-DEPONENT VERBS
 
         # Handle defective verbs
@@ -338,12 +364,18 @@ class Verb(_Word):
                     f"Verb '{self.present}' is not irregular, but no perfect provided."
                 )
 
-            if not self.perfect.endswith("i") and not irregular_flag:
+            if (
+                not self.semi_deponent
+                and not self.perfect.endswith("i")
+                and not irregular_flag
+            ):
                 raise InvalidInputError(
                     f"Invalid perfect form: '{self.perfect}' (must end in '-i')"
                 )
 
-            self._per_stem = self.perfect[:-1]
+            self._per_stem = (
+                self.perfect[:-4] if self.semi_deponent else self.perfect[:-1]
+            )
 
         if self.present in MISSING_PPP_VERBS:
             if self.ppp is not None:
@@ -382,10 +414,6 @@ class Verb(_Word):
         self.active_only = self.present in ACTIVE_ONLY_VERBS
         self.impersonal = self.present in IMPERSONAL_VERBS
         self.impersonal_passive = self.present in IMPERSONAL_PASSIVE_VERBS
-
-        # FIXME: this only applies to 'soleo' and derivatives, which are semideponent
-        # need to move to semideponent branch when its implemented
-        self.no_future = self.present in MISSING_FUTURE_VERBS
 
         if not self.present.endswith("o") and not irregular_flag:
             raise InvalidInputError(
@@ -465,6 +493,40 @@ class Verb(_Word):
                 ),
             )
 
+        if self.semi_deponent:
+            present_system = {
+                Tense.PRESENT.shorthand,
+                Tense.IMPERFECT.shorthand,
+                Tense.FUTURE.shorthand,
+            }
+            perfect_system = {
+                Tense.PERFECT.shorthand,
+                Tense.PLUPERFECT.shorthand,
+                Tense.FUTURE_PERFECT.shorthand,
+            }
+
+            self.endings = {
+                key: value
+                for key, value in self.endings.items()
+                if not (
+                    key[4:7] == Voice.PASSIVE.shorthand
+                    and key[1:4] in present_system
+                )
+                and not (
+                    key[4:7] == Voice.ACTIVE.shorthand
+                    and key[1:4] in perfect_system
+                )
+            }
+            self.endings = {
+                (
+                    key[:4] + Voice.SEMI_DEPONENT.shorthand + key[7:]
+                    if key[4:7]
+                    in {Voice.ACTIVE.shorthand, Voice.PASSIVE.shorthand}
+                    else key
+                ): value
+                for key, value in self.endings.items()
+            }
+
         if self.active_only:
             self.endings = {
                 key: value
@@ -491,7 +553,6 @@ class Verb(_Word):
                 )
             }
 
-        # FIXME: similar to above as well
         if self.no_future:
             self.endings = {
                 key: value
@@ -1885,6 +1946,7 @@ class Verb(_Word):
             self.endings == other.endings
             and self.conjugation == other.conjugation
             and self.deponent == other.deponent
+            and self.semi_deponent == other.semi_deponent
         ):
             return NotImplemented
 

@@ -73,7 +73,7 @@ def find_verb_inflections(verb: str, components: EndingComponents) -> set[str]:
     if components.mood in {Mood.GERUND, Mood.SUPINE}:
         return _find_verbal_noun_inflections(verb, components)[1]
 
-    if components.voice == Voice.DEPONENT:
+    if components.voice in {Voice.DEPONENT, Voice.SEMI_DEPONENT}:
         components.voice = Voice.ACTIVE
 
     if components.mood == Mood.PARTICIPLE:
@@ -131,7 +131,7 @@ def find_main_verb_inflection(verb: str, components: EndingComponents) -> str:
     if components.subtype == ComponentsSubtype.VERBAL_NOUN:
         return _find_verbal_noun_inflections(verb, components)[0]
 
-    if components.voice == Voice.DEPONENT:
+    if components.voice in {Voice.DEPONENT, Voice.SEMI_DEPONENT}:
         components.voice = Voice.ACTIVE
 
     if components.mood == Mood.PARTICIPLE:
