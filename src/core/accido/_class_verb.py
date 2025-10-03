@@ -91,6 +91,7 @@ class Verb(_Word):
         "active_only",
         "conjugation",
         "deponent",
+        "semi_deponent",
         "fap_fourthpp",
         "impersonal",
         "impersonal_passive",
@@ -166,6 +167,7 @@ class Verb(_Word):
 
         self._first: str = self.present
         self.deponent: bool = False
+        self.semi_deponent: bool = False
         self.no_ppp: bool = False
         self.fap_fourthpp: bool = False
         self.no_gerund: bool = False
@@ -320,6 +322,10 @@ class Verb(_Word):
         # ---------------------------------------------------------------------
         # NON-DEPONENT VERBS
 
+        self.semi_deponent = (
+            self.perfect is not None and self.perfect.endswith(" sum")
+        )
+
         # Handle defective verbs
         if self.present in MISSING_PERFECT_VERBS:
             # if only three args, then the form in `perfect` is actually the ppp
@@ -332,6 +338,8 @@ class Verb(_Word):
                 )
 
             self.no_perfect = True
+        elif self.semi_deponent:
+            self._per_stem = None
         else:
             if self.perfect is None:
                 raise InvalidInputError(
@@ -365,13 +373,20 @@ class Verb(_Word):
 
             self._fap_stem = self.ppp[:-2]
         else:
-            if self.ppp is None:
+            if self.semi_deponent:
+                if self.ppp is not None:
+                    raise InvalidInputError(
+                        f"Verb '{self.present}' is semi-deponent, but ppp provided."
+                    )
+                assert self.perfect is not None
+                self.ppp = self.perfect[:-4]
+            elif self.ppp is None:
                 raise InvalidInputError(
                     f"Verb '{self.present}' is not irregular or deponent, but no ppp provided."
                 )
 
             # HACK: convert supine into ppp, even if the ppp doesn't exist
-            if self.ppp.endswith("um"):
+            if not self.semi_deponent and self.ppp.endswith("um"):
                 self.ppp = self.ppp[:-2] + "um"
 
             self._ppp_stem = self.ppp[:-2]
@@ -382,9 +397,6 @@ class Verb(_Word):
         self.active_only = self.present in ACTIVE_ONLY_VERBS
         self.impersonal = self.present in IMPERSONAL_VERBS
         self.impersonal_passive = self.present in IMPERSONAL_PASSIVE_VERBS
-
-        # FIXME: this only applies to 'soleo' and derivatives, which are semideponent
-        # need to move to semideponent branch when its implemented
         self.no_future = self.present in MISSING_FUTURE_VERBS
 
         if not self.present.endswith("o") and not irregular_flag:
@@ -491,13 +503,48 @@ class Verb(_Word):
                 )
             }
 
-        # FIXME: similar to above as well
         if self.no_future:
             self.endings = {
                 key: value
                 for key, value in self.endings.items()
                 if key[1:4]
                 not in {Tense.FUTURE.shorthand, Tense.FUTURE_PERFECT.shorthand}
+            }
+
+        if self.semi_deponent:
+            # Override endings for semi-deponent verbs
+            present_system_tenses = {
+                Tense.PRESENT.shorthand,
+                Tense.IMPERFECT.shorthand,
+                Tense.FUTURE.shorthand,
+            }
+            perfect_system_tenses = {
+                Tense.PERFECT.shorthand,
+                Tense.PLUPERFECT.shorthand,
+                Tense.FUTURE_PERFECT.shorthand,
+            }
+
+            self.endings = {
+                k: v
+                for k, v in self.endings.items()
+                if len(k) < 13
+                or not (
+                    (
+                        k[1:4] in present_system_tenses
+                        and k[4:7] == Voice.PASSIVE.shorthand
+                    )
+                    or (
+                        k[1:4] in perfect_system_tenses
+                        and k[4:7] == Voice.ACTIVE.shorthand
+                    )
+                )
+            }
+
+            self.endings = {
+                k.replace(Voice.ACTIVE.shorthand, Voice.SEMI_DEPONENT.shorthand).replace(
+                    Voice.PASSIVE.shorthand, Voice.SEMI_DEPONENT.shorthand
+                ): v
+                for k, v in self.endings.items()
             }
 
     def _first_conjugation(self) -> Endings:
