@@ -95,6 +95,7 @@ class Verb(_Word):
         "impersonal",
         "impersonal_passive",
         "infinitive",
+        "semi_deponent",
         "no_fap",
         "no_future",
         "no_gerund",
@@ -166,6 +167,7 @@ class Verb(_Word):
 
         self._first: str = self.present
         self.deponent: bool = False
+        self.semi_deponent: bool = False
         self.no_ppp: bool = False
         self.fap_fourthpp: bool = False
         self.no_gerund: bool = False
@@ -318,6 +320,26 @@ class Verb(_Word):
             return
 
         # ---------------------------------------------------------------------
+        # SEMI-DEPONENT VERBS
+
+        if self.perfect is not None and self.perfect.endswith(" sum"):
+            self.semi_deponent = True
+
+            if self.ppp is not None:
+                raise InvalidInputError(
+                    f"Verb '{self.present}' is semi-deponent, but ppp provided."
+                )
+
+            if not self.perfect[:-4]:
+                raise InvalidInputError(
+                    f"Invalid perfect form: '{self.perfect}' (must include a ppp)"
+                )
+
+            self.ppp = self.perfect[:-4]
+            self._ppp_stem = self.ppp[:-2]
+            self._fap_stem = self.ppp[:-1] + "r"
+
+        # ---------------------------------------------------------------------
         # NON-DEPONENT VERBS
 
         # Handle defective verbs
@@ -338,12 +360,15 @@ class Verb(_Word):
                     f"Verb '{self.present}' is not irregular, but no perfect provided."
                 )
 
-            if not self.perfect.endswith("i") and not irregular_flag:
+            if not self.semi_deponent and not self.perfect.endswith("i") and not irregular_flag:
                 raise InvalidInputError(
                     f"Invalid perfect form: '{self.perfect}' (must end in '-i')"
                 )
 
-            self._per_stem = self.perfect[:-1]
+            if not self.semi_deponent:
+                self._per_stem = self.perfect[:-1]
+            else:
+                self._per_stem = None
 
         if self.present in MISSING_PPP_VERBS:
             if self.ppp is not None:
@@ -366,16 +391,19 @@ class Verb(_Word):
             self._fap_stem = self.ppp[:-2]
         else:
             if self.ppp is None:
-                raise InvalidInputError(
-                    f"Verb '{self.present}' is not irregular or deponent, but no ppp provided."
-                )
+                if not self.semi_deponent:
+                    raise InvalidInputError(
+                        f"Verb '{self.present}' is not irregular or deponent, but no ppp provided."
+                    )
 
             # HACK: convert supine into ppp, even if the ppp doesn't exist
-            if self.ppp.endswith("um"):
+            if self.ppp is not None and self.ppp.endswith("um") and not self.semi_deponent:
                 self.ppp = self.ppp[:-2] + "um"
 
-            self._ppp_stem = self.ppp[:-2]
-            self._fap_stem = self.ppp[:-1] + "r"
+            if not self.semi_deponent:
+                assert self.ppp is not None
+                self._ppp_stem = self.ppp[:-2]
+                self._fap_stem = self.ppp[:-1] + "r"
 
         self.no_gerund = self.present in MISSING_GERUND_VERBS
         self.no_fap = self.present in MISSING_FAP_VERBS
@@ -383,8 +411,6 @@ class Verb(_Word):
         self.impersonal = self.present in IMPERSONAL_VERBS
         self.impersonal_passive = self.present in IMPERSONAL_PASSIVE_VERBS
 
-        # FIXME: this only applies to 'soleo' and derivatives, which are semideponent
-        # need to move to semideponent branch when its implemented
         self.no_future = self.present in MISSING_FUTURE_VERBS
 
         if not self.present.endswith("o") and not irregular_flag:
@@ -491,7 +517,45 @@ class Verb(_Word):
                 )
             }
 
-        # FIXME: similar to above as well
+        if self.semi_deponent:
+            # Override endings for semi-deponent verbs
+            present_system_tenses = {
+                Tense.PRESENT.shorthand,
+                Tense.IMPERFECT.shorthand,
+                Tense.FUTURE.shorthand,
+            }
+            perfect_system_tenses = {
+                Tense.PERFECT.shorthand,
+                Tense.PLUPERFECT.shorthand,
+                Tense.FUTURE_PERFECT.shorthand,
+            }
+
+            self.endings = {
+                k: v
+                for k, v in self.endings.items()
+                if len(k) < 13
+                or not (
+                    (
+                        k[1:4] in present_system_tenses
+                        and k[4:7] == Voice.PASSIVE.shorthand
+                    )
+                    or (
+                        k[1:4] in perfect_system_tenses
+                        and k[4:7] == Voice.ACTIVE.shorthand
+                    )
+                )
+            }
+
+            self.endings = {
+                (
+                    key[:4] + Voice.SEMI_DEPONENT.shorthand + key[7:]
+                    if key[4:7]
+                    in {Voice.ACTIVE.shorthand, Voice.PASSIVE.shorthand}
+                    else key
+                ): value
+                for key, value in self.endings.items()
+            }
+
         if self.no_future:
             self.endings = {
                 key: value
@@ -1837,7 +1901,7 @@ class Verb(_Word):
         if self.conjugation == 0:
             return f"Verb({self.present}, meaning={self.meaning})"
 
-        if self.deponent:
+        if self.deponent or self.semi_deponent:
             return (
                 f"Verb({self.present}, {self.infinitive}, {self.perfect}, "
                 f"meaning={self.meaning})"
@@ -1852,7 +1916,7 @@ class Verb(_Word):
         if self.conjugation == 0:
             return f"{self.meaning}: {self.present}"
 
-        if self.deponent:
+        if self.deponent or self.semi_deponent:
             return (
                 f"{self.meaning}: {self.present}, "
                 f"{self.infinitive}, {self.perfect}"
@@ -1885,6 +1949,7 @@ class Verb(_Word):
             self.endings == other.endings
             and self.conjugation == other.conjugation
             and self.deponent == other.deponent
+            and self.semi_deponent == other.semi_deponent
         ):
             return NotImplemented
 
@@ -1893,7 +1958,7 @@ class Verb(_Word):
                 self.present,
                 self.infinitive,
                 self.perfect,
-                self.ppp if not self.deponent else None,
+                self.ppp if not self.deponent and not self.semi_deponent else None,
                 meaning=self.meaning,
             )
 
@@ -1908,6 +1973,6 @@ class Verb(_Word):
             self.present,
             self.infinitive,
             self.perfect,
-            self.ppp if not self.deponent else None,
+            self.ppp if not self.deponent and not self.semi_deponent else None,
             meaning=new_meaning,
         )
